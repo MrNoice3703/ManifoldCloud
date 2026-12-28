@@ -1245,3 +1245,20 @@ The [reproduction guide](reproduce_data.md) gives the supported acquisition limi
 A writer now hashes its own staged files and holds the destination locks through replacement of both files and records. A test interrupted a change of noise seed between the two replacements and recovered the original catalogue and record. A second test interrupted the final validation manifest and recovered the previous summary, figures and records.
 
 Both offline acquisition verifiers passed. A separate full build and validation reproduced the SHA-256 digests of the two HDF5 files, the JSON summary and all ten PDFs. The new validation manifests record both catalogue digests. All 164 files under the original `outputs/`, including the original manifests, retained their checksums. The offline suite passed 328 tests with two live tests deselected.
+
+## 2026-12-28 Simplification: one analysis pipeline and three checks fewer
+
+The mentor asked which parts of the package were over-engineered and approved five changes. No result of a trial, of the catalogue build or of the validation figures changes. The package goes from 12,308 to 9,812 lines and its analysis module from 13 working files to six: `features.py`, `split.py`, `maps.py`, `fits.py`, `scoring.py` and `trials.py`. Commit `ef3ff82` holds everything removed here.
+
+### Removed
+
+- The analysis pipeline of 15 December 2026: `calibration.py`, `development.py`, `diagnostics.py`, `experiments.py`, `laptop.py`, `metrics.py` and `records.py`, the notebook `experiments.ipynb`, its guide, `train_umap.py` and their tests. It used other samples and another score than the comparison. Its k-means on the coordinates of a map is now `group_positions` in `trials.py`. Prediction from the nearest neighbours, the interactive map, the quantisation and topographic errors of a SOM, and fits on a subset of the features go with it.
+- The settings of `maps.py` that the trial command does not offer and the trial sheet does not name, among them hexagonal and toroidal SOM grids, other UMAP metrics and separate settings for placing galaxies on a t-SNE. A hexagonal SOM was written to the sheet as if it were the default one. `fit_som`, `fit_umap` and `fit_tsne` replace `fit_map`, and `save_fit` and `load_fit` replace `save_map` and `load_map`. Two checks stay, because the libraries accept the values without an error: a SOM needs at least two epochs, and a label weight lies between 0 and 1. The checks on the fitted coordinates and prototypes and on the size of the training sample went as well.
+- The repeated checks of the photometry. `build_features` checks the shape and the finite values once, and every galaxy passes through it. It returns the matrix alone, so the example for new galaxies in the [comparison guide](comparison.md) runs as written.
+- The statistics of the validation summary that nothing read: counts, redshifts, colours and sizes in bins, and the medians and histograms of the gold sample. The entry of 14 December 2026 had left them. The summary goes from 1,923 to 359 values.
+- The comparison of the HDF5 attributes with the manifest in `check_catalogue`. The build writes both from the same values, and the SHA-256 of the file covers the attributes. A manifest edited by hand in a field outside the settings, such as a row count, is no longer noticed.
+
+### Checked
+
+- Nine small fits with 5,000 training galaxies, of k-means, the SOM, UMAP and t-SNE, in two and three dimensions and with and without redshifts, gave the same positions, groups, predictions and scores bit for bit with the code before and after.
+- The validation of both full catalogues gave the 359 remaining values unchanged and the ten figures byte for byte.

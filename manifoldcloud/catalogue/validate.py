@@ -35,7 +35,6 @@ from manifoldcloud.catalogue.selection import (
     shear_check,
 )
 from manifoldcloud.core.comparison import (
-    COLOURS,
     LABELS,
     PHOTOMETRY,
     STRUCTURE,
@@ -93,53 +92,13 @@ SRD_YEAR1 = {"n_eff": 10.0, "z0": 0.13, "alpha": 0.78}
 STAGES = ("original", "observed", "gold")
 
 
-def _bins(values: np.ndarray, scale: int) -> np.ndarray:
-    """Find the lower bin edge for each value.
-
-    Arguments
-    ---------
-    values : np.ndarray
-        Magnitudes in mag or dimensionless redshifts, shape (rows,).
-    scale : int
-        Number of equal bins per unit of the input.
-
-    Returns
-    -------
-    np.ndarray
-        Bin edges in the input units, shape (rows,).
-    """
-    # Floor at the stored precision, then use float64 for the bin edges.
-    return np.floor(values * scale).astype(np.float64) / scale
-
-
-def _counts(bins: np.ndarray, key: str) -> list[dict[str, float | int]]:
-    """Count the number of rows assigned to each distinct bin.
-
-    Arguments
-    ---------
-    bins : np.ndarray
-        Lower bin edges in mag or dimensionless redshift, shape (rows,).
-    key : str
-        Name to use for the bin edge in each output record.
-
-    Returns
-    -------
-    list[dict[str, float | int]]
-        The lower edge and count for each occupied bin, sorted by edge.
-    """
-    edges, counts = np.unique(bins, return_counts=True)
-    return [
-        {key: float(edge), "count": int(count)} for edge, count in zip(edges, counts)
-    ]
-
-
 def _median(values: np.ndarray) -> float | None:
     """Take the median over finite entries.
 
     Arguments
     ---------
     values : np.ndarray
-        Magnitude errors in mag or dimensionless selected quantities, shape (rows,).
+        Magnitude errors in mag, shape (rows,).
 
     Returns
     -------
@@ -150,91 +109,17 @@ def _median(values: np.ndarray) -> float | None:
     return float(np.median(finite)) if len(finite) else None
 
 
-def _colour_medians(
-    table: pd.DataFrame,
-    z_bins: np.ndarray,
-    finite_z: np.ndarray,
-) -> list[dict[str, float | None]]:
-    """Measure median original colours in each redshift bin.
-
-    Arguments
-    ---------
-    table : pd.DataFrame
-        One row per galaxy with six original AB magnitude columns, in mag.
-    z_bins : np.ndarray
-        Lower redshift bin edge for each row, dimensionless, shape (rows,).
-    finite_z : np.ndarray
-        Boolean mask of rows with finite redshift, shape (rows,).
-
-    Returns
-    -------
-    list[dict[str, float | None]]
-        Records keyed by the lower redshift edge and the five colours in mag, with None for unavailable medians.
-    """
-    bins = z_bins[finite_z]
-    result = pd.DataFrame(index=np.unique(bins))
-    for colour in COLOURS:
-        blue, red = [
-            table[f"mag_{band}"].to_numpy()[finite_z] for band in colour.split("-")
-        ]
-        with np.errstate(invalid="ignore"):
-            difference = blue.astype(np.float64) - red
-        difference[~np.isfinite(difference)] = np.nan
-        result[colour] = pd.Series(difference).groupby(bins).median()
-    return (
-        result.rename_axis("z_lo")
-        .reset_index()
-        .astype(object)
-        .fillna(None)
-        .to_dict("records")
-    )
-
-
-def _lensing_histogram(
-    values: np.ndarray,
-    *,
-    logarithmic: bool,
-) -> dict[str, list[float] | list[int]]:
-    """Bin a lensing quantity for the gold sample.
-
-    Arguments
-    ---------
-    values : np.ndarray
-        Dimensionless lensing measurements, shape (gold rows,).
-    logarithmic : bool
-        Use bins of width 0.1 in base-ten log space for positive values when true, or bins of width 0.01 in linear space otherwise.
-
-    Returns
-    -------
-    dict[str, list[float] | list[int]]
-        Bin edges in the original scale and integer bin counts. Both lists are empty when there are no usable values.
-    """
-    values = values[np.isfinite(values)].astype(np.float64, copy=False)
-    if logarithmic:
-        values = np.log10(values[values > 0])
-    if not len(values):
-        return {"edges": [], "counts": []}
-    scale = 10 if logarithmic else 100
-    lo = int(np.floor(values.min() * scale))
-    hi = int(np.floor(values.max() * scale)) + 1
-    edges = np.arange(lo, hi + 1, dtype=np.float64) / scale
-    counts, _ = np.histogram(values, bins=edges)
-    if logarithmic:
-        edges = 10 ** edges
-    return {"edges": edges.tolist(), "counts": counts.tolist()}
-
-
 def summarise_catalogue(
     path: Path | str,
     area_deg2: float,
     config: SimpleNamespace,
 ) -> dict[str, Any]:
-    """Return validation counts and medians from the needed HDF5 columns.
+    """Return the validation counts and densities from the needed HDF5 columns.
 
     Arguments
     ---------
     path : Path | str
-        Combined HDF5 catalogue containing original magnitudes, sizes, redshifts, lensing quantities and the gold flag.
+        Combined HDF5 catalogue containing i magnitudes, redshifts, lensing quantities and the gold flag.
     area_deg2 : float
         Catalogue area in square degrees.
     config : SimpleNamespace
@@ -243,7 +128,7 @@ def summarise_catalogue(
     Returns
     -------
     dict[str, Any]
-        Counts, distributions, median sizes in arcsec, colours and i-band errors in mag, and statistics for the gold sample and the shear check with densities per square arcminute. The count i_lt_L of totals, L being the faint limit cuts.year1_i, holds every row with a finite original i magnitude below the limit, with no bright limit and no redshift range. The median i-band error is measured in a window of 0.1 mag on either side of the limit, on the rows whose original i magnitude lies strictly inside it.
+        Row counts, the median i-band error in mag, the cut flow, and the densities of the gold sample and the shear check per square arcminute. The count i_lt_L of totals, L being the faint limit cuts.year1_i, holds every row with a finite original i magnitude below the limit, with no bright limit and no redshift range. The median i-band error is measured in a window of 0.1 mag on either side of the limit, on the rows whose original i magnitude lies strictly inside it.
 
     Raises
     ------
@@ -262,8 +147,7 @@ def summarise_catalogue(
     table = read_catalogue(
         path,
         [
-            *MAG_COLUMNS,
-            "a_hl",
+            "mag_i",
             "z_true",
             "mag_i_obs",
             "mag_i_err",
@@ -272,20 +156,8 @@ def summarise_catalogue(
         ],
     )
     
-    # Measure the counts and sizes in bins of original magnitude.
     magnitude = table["mag_i"].to_numpy()
-    redshift = table["z_true"].to_numpy()
     finite_mag = np.isfinite(magnitude)
-    finite_z = np.isfinite(redshift)
-    mag_bins = _bins(magnitude, 2)
-    z_bins = _bins(redshift, 10)
-    year1 = finite_mag & (magnitude < i_limit)
-    number_counts = _counts(mag_bins[finite_mag], "mag_lo")
-    for row in number_counts:
-        row["per_deg2"] = row["count"] / area_deg2
-    size = table["a_hl"].to_numpy()
-    finite_size = finite_mag & np.isfinite(size)
-    sizes = pd.Series(size[finite_size]).groupby(mag_bins[finite_size]).median()
     
     # Require the stored gold flag to be the one that the present cuts give.
     gold = table["gold"].to_numpy(dtype=bool)
@@ -296,11 +168,7 @@ def summarise_catalogue(
             f"The stored gold flag differs from the cuts of the present settings in {differing:,} rows: {path}. Run python scripts/catalogue/build.py."
         )
     
-    # Measure lensing quantities and redshifts for the gold galaxies.
-    selected = {
-        column: table[column].to_numpy()[gold]
-        for column in ("z_true", *LENSING_COLUMNS)
-    }
+    # Measure the densities of the gold sample and of the shear check.
     gold_rows = int(gold.sum())
     shear_noise = table["shape_noise"].to_numpy()[shear_check(table, config)]
     shear_rows = len(shear_noise)
@@ -313,16 +181,9 @@ def summarise_catalogue(
     return {
         "rows": len(table),
         "totals": {
-            f"i_lt_{i_label}": int(year1.sum()),
-            "i_lt_25_3": int(np.count_nonzero(finite_mag & (magnitude < 25.3))),
+            f"i_lt_{i_label}": int((finite_mag & (magnitude < i_limit)).sum()),
+            "i_lt_25_3": int((finite_mag & (magnitude < 25.3)).sum()),
         },
-        "number_counts": number_counts,
-        "redshift_distribution": _counts(z_bins[year1 & finite_z], "z_lo"),
-        "colours": _colour_medians(table, z_bins, finite_z),
-        "sizes": [
-            {"mag_lo": float(edge), "median_a_hl": float(value)}
-            for edge, value in sizes.items()
-        ],
         "median_i_error": _median(table["mag_i_err"].to_numpy()[window]),
         "selection_steps": selection_steps(table, config),
         "density": gold_rows / area_arcmin2,
@@ -331,18 +192,7 @@ def summarise_catalogue(
             "density": shear_rows / area_arcmin2,
             "effective_density": effective_density(shear_noise, area_arcmin2),
         },
-        "gold": {
-            "rows": gold_rows,
-            "redshift_distribution": _counts(z_bins[gold & finite_z], "z_lo"),
-            "medians": {column: _median(values) for column, values in selected.items()},
-            "histograms": {
-                column: _lensing_histogram(
-                    selected[column],
-                    logarithmic=column != "shape_noise",
-                )
-                for column in LENSING_COLUMNS
-            },
-        },
+        "gold": {"rows": gold_rows},
     }
 
 

@@ -14,8 +14,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
+from scipy.spatial import cKDTree
 
-from manifoldcloud.analysis.experiments import _tree_cells
 from manifoldcloud.analysis.fits import Config, Fit, KMeansConfig, fit_algorithm
 from manifoldcloud.analysis.maps import SOMConfig, TSNEConfig, UMAPConfig
 from manifoldcloud.analysis.scoring import Prediction, cross_predict, score
@@ -89,6 +89,47 @@ def describe(config: Config) -> tuple[str, str, int]:
     return f"{name} {config.n_components}D", settings, config.random_state
 
 
+def group_positions(
+    positions: NDArray, count: int, seed: int = 42, rounds: int = 30
+) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
+    """Divide the coordinates of UMAP or t-SNE into groups with k-means.
+
+    Arguments
+    ---------
+    positions : numpy.ndarray
+        Coordinates of the galaxies, shape (rows, 2) or (rows, 3).
+    count : int
+        Number of groups.
+    seed : int, default 42
+        Seed of the draw of the first centres.
+    rounds : int, default 30
+        Largest number of k-means rounds.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray]
+        Group number of each galaxy and the centres of the groups. A new galaxy belongs to its nearest centre.
+
+    Notes
+    -----
+    A search tree finds the nearest centres, which keeps thousands of groups fast in two or three dimensions. A centre that loses all its galaxies stays where it is.
+    """
+    x = np.asarray(positions, dtype=np.float64)
+    centres = x[np.random.default_rng(seed).choice(len(x), count, replace=False)]
+    groups = cKDTree(centres).query(x)[1]
+    for _ in range(rounds):
+        size = np.bincount(groups, minlength=count)
+        new = centres.copy()
+        for j in range(x.shape[1]):
+            total = np.bincount(groups, weights=x[:, j], minlength=count)
+            np.divide(total, size, out=new[:, j], where=size > 0)
+        centres = new
+        previous, groups = groups, cKDTree(centres).query(x)[1]
+        if np.array_equal(groups, previous):
+            break
+    return groups, centres
+
+
 def run_trial(
     split: Split,
     config: Config,
@@ -134,7 +175,7 @@ def run_trial(
         groupings = {own: positions}
     else:
         groupings = {
-            count: _tree_cells(positions, positions, count, 42, 30)[0]
+            count: group_positions(positions, count)[0]
             for count in group_counts
         }
     rows, best = [], None

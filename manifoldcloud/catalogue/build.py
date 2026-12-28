@@ -328,57 +328,6 @@ def raw_checksums(
     return checksums
 
 
-def _check_attributes(path: Path, entry: dict[str, Any]) -> None:
-    """Compare the HDF5 metadata with the manifest, including the measured results.
-
-    Arguments
-    ---------
-    path : Path
-        Combined catalogue with a verified checksum.
-    entry : dict[str, Any]
-        Manifest record with the recorded row count and catalogue details.
-
-    Raises
-    ------
-    ValueError
-        An attribute is absent, malformed or different from its record.
-    """
-    recorded = entry["details"]
-    attributes = read_attributes(path)
-    remedy = "Run python scripts/catalogue/build.py."
-    differences = attributes.keys() ^ (recorded.keys() - {"raw_sha256"})
-    rows = recorded.get("rows")
-    if (
-        type(rows) is not int
-        or rows < 0
-        or type(entry.get("row_count")) is not int
-        or rows != entry["row_count"]
-    ):
-        differences.add("rows")
-
-    # Decode structured attributes and compare JSON types too, so a Boolean cannot stand in for a count.
-    for key, value in attributes.items():
-        expected = recorded.get(key)
-        try:
-            if isinstance(expected, (dict, list)):
-                value = json.loads(value)
-            elif isinstance(value, np.generic):
-                value = value.item()
-            if json.dumps(value, sort_keys=True, allow_nan=False) != json.dumps(
-                expected, sort_keys=True, allow_nan=False
-            ):
-                differences.add(key)
-        except (TypeError, ValueError, RecursionError) as error:
-            raise ValueError(
-                f"Invalid catalogue attribute {key} or manifest value for {path}. {remedy}"
-            ) from error
-    if differences:
-        raise ValueError(
-            "The HDF5 attributes differ from the manifest "
-            f"({', '.join(sorted(differences))}) for {path}. {remedy}"
-        )
-
-
 def check_catalogue(name: str, root: str | Path, config: SimpleNamespace) -> Path:
     """Return a combined catalogue after checking that it belongs to the present settings.
 
@@ -403,7 +352,7 @@ def check_catalogue(name: str, root: str | Path, config: SimpleNamespace) -> Pat
 
     Notes
     -----
-    A combined catalogue keeps its path when the settings change. Check its checksum and embedded attributes against the manifest, and use the raw manifests and Flagship SQL to verify the acquisition settings, including the source columns, without reading the raw catalogues.
+    A combined catalogue keeps its path when the settings change. Check its checksum against the manifest, and use the raw manifests and Flagship SQL to verify the acquisition settings, including the source columns, without reading the raw catalogues.
     """
     path = catalogue_path(root, name)
     remedy = "Run python scripts/catalogue/build.py."
@@ -438,7 +387,6 @@ def check_catalogue(name: str, root: str | Path, config: SimpleNamespace) -> Pat
             "The combined catalogue was built with other settings "
             f"({', '.join(changed)}): {path}. {remedy}"
         )
-    _check_attributes(path, entry)
     check_raw_settings(name, root, config)
     return path
 

@@ -37,10 +37,8 @@ def split() -> Split:
     [
         KMeansConfig(groups=8),
         SOMConfig(side=3, epochs=2),
-        UMAPConfig(n_neighbors=10, n_epochs=20, label_weight=0.5),
-        TSNEConfig(
-            n_components=3, perplexity=10, n_iter=20, early_exaggeration_iter=10
-        ),
+        UMAPConfig(n_neighbors=10, label_weight=0.5),
+        TSNEConfig(n_components=3, perplexity=10),
     ],
 )
 def test_a_saved_fit_places_galaxies_as_before(
@@ -67,3 +65,23 @@ def test_a_fit_of_another_trial_is_refused(split: Split) -> None:
         run_trial(split, KMeansConfig(groups=9), fit=fit)
     with pytest.raises(ValueError, match="another configuration or training sample"):
         run_trial(replace(split, mean=split.mean + 1), KMeansConfig(groups=8), fit=fit)
+
+
+@pytest.mark.parametrize(
+    ("config", "change"),
+    [
+        (SOMConfig(side=3, epochs=2), {"epochs": 5}),
+        (UMAPConfig(n_neighbors=10), {"n_neighbors": 20}),
+        (UMAPConfig(n_neighbors=10), {"min_dist": 0.5}),
+        (TSNEConfig(perplexity=10), {"perplexity": 20}),
+    ],
+)
+def test_a_changed_setting_changes_the_fit(
+    split: Split, config: Config, change: dict[str, float]
+) -> None:
+    """Trials that the sheet lists with different settings come from different fits."""
+    first, second = (
+        fit_algorithm(split, each).place(split.validation_x)
+        for each in (config, replace(config, **change))
+    )
+    assert not np.array_equal(first, second)

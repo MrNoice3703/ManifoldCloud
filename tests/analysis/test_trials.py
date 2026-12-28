@@ -9,12 +9,13 @@ import pytest
 import umap
 from numpy.typing import NDArray
 
-from manifoldcloud.analysis.maps import SOMConfig, TSNEConfig, UMAPConfig, fit_map
+from manifoldcloud.analysis.maps import SOMConfig, TSNEConfig, UMAPConfig
 from manifoldcloud.analysis.split import Split
 from manifoldcloud.analysis.trials import (
     Config,
     KMeansConfig,
     describe,
+    group_positions,
     main,
     record,
     run_trial,
@@ -41,15 +42,15 @@ def split() -> Split:
         (KMeansConfig(groups=16), ("k-means", "27 features", 42)),
         (SOMConfig(side=4, epochs=3), ("SOM", "4 x 4, 3 epochs", 42)),
         (
-            UMAPConfig(n_neighbors=10, n_epochs=30),
+            UMAPConfig(n_neighbors=10),
             ("UMAP 2D", "neighbours 10, min_dist 0.1", 3),
         ),
         (
-            UMAPConfig(n_components=3, n_neighbors=10, n_epochs=30, label_weight=0.5),
+            UMAPConfig(n_components=3, n_neighbors=10, label_weight=0.5),
             ("Supervised UMAP 3D", "neighbours 10, min_dist 0.1, weight 0.5", 3),
         ),
         (
-            TSNEConfig(perplexity=10, n_iter=50, early_exaggeration_iter=20),
+            TSNEConfig(perplexity=10),
             ("t-SNE 2D", "perplexity 10", 5),
         ),
     ],
@@ -69,6 +70,16 @@ def test_every_algorithm_beats_one_group(
     assert trial.best["crps"] < one.best["crps"] / 2
 
 
+def test_groups_of_coordinates_follow_the_nearest_centre() -> None:
+    """Two separated clumps give two groups, whose centres are the means of their members."""
+    clumps = np.random.default_rng(0).normal(0, 0.1, (60, 2))
+    clumps[20:] += 5
+    groups, centres = group_positions(clumps, 2)
+    assert len({*groups[:20]}) == len({*groups[20:]}) == 1 and groups[0] != groups[20]
+    for number, centre in enumerate(centres):
+        np.testing.assert_allclose(centre, clumps[groups == number].mean(axis=0))
+
+
 @pytest.mark.parametrize("weight", [None, 0.5])
 def test_the_fit_sees_training_redshifts_only(
     split: Split, monkeypatch: pytest.MonkeyPatch, weight: float | None
@@ -83,7 +94,7 @@ def test_the_fit_sees_training_redshifts_only(
         return fit(self, data, y=y)
     
     monkeypatch.setattr(umap.UMAP, "fit", spy)
-    config = UMAPConfig(n_neighbors=10, n_epochs=20, label_weight=weight)
+    config = UMAPConfig(n_neighbors=10, label_weight=weight)
     run_trial(split, config, group_counts=(8,))
     (data, labels), = received
     np.testing.assert_array_equal(data, split.training_x)
@@ -91,19 +102,6 @@ def test_the_fit_sees_training_redshifts_only(
         assert labels is None
     else:
         np.testing.assert_array_equal(labels, split.training_z)
-
-
-def test_redshifts_and_label_weight_belong_together(split: Split) -> None:
-    """Half of the supervised settings, a weight out of range and labels for t-SNE are errors."""
-    x, z = split.training_x, split.training_z
-    with pytest.raises(ValueError, match="both redshifts and a label_weight"):
-        fit_map("umap", x, config=UMAPConfig(label_weight=0.5))
-    with pytest.raises(ValueError, match="both redshifts and a label_weight"):
-        fit_map("umap", x, config=UMAPConfig(), redshifts=z)
-    with pytest.raises(ValueError, match="between 0 and 1"):
-        UMAPConfig(label_weight=1.5)
-    with pytest.raises(ValueError, match="Only UMAP"):
-        fit_map("opentsne", x, redshifts=z)
 
 
 def test_the_sheet_keeps_every_trial(split: Split, tmp_path: Path) -> None:

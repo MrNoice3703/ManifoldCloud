@@ -80,10 +80,10 @@ def catalogue_file(tmp_path: Path) -> Path:
     return path
 
 
-def test_catalogue_summary_matches_counts_colours_and_sizes(
+def test_catalogue_summary_counts_rows_below_each_limit(
     catalogue_file: Path,
 ) -> None:
-    """The summary matches expected binned counts, median colours and sizes.
+    """The summary counts all rows and those brighter than each magnitude limit.
 
     Arguments
     ---------
@@ -93,38 +93,6 @@ def test_catalogue_summary_matches_counts_colours_and_sizes(
     result = summarise_catalogue(catalogue_file, area_deg2=2, config=load())
     assert result["rows"] == 6
     assert result["totals"] == {"i_lt_24_1": 2, "i_lt_25_3": 3}
-    assert result["number_counts"] == [
-        {"mag_lo": 23.5, "count": 1, "per_deg2": 0.5},
-        {"mag_lo": 24.0, "count": 2, "per_deg2": 1.0},
-        {"mag_lo": 25.0, "count": 1, "per_deg2": 0.5},
-    ]
-    assert result["redshift_distribution"] == [
-        {"z_lo": 0.0, "count": 1},
-        {"z_lo": 0.1, "count": 1},
-    ]
-    assert result["colours"][0] == {
-        "z_lo": 0.0,
-        "u-g": 2.0,
-        "g-r": 1.0,
-        "r-i": 1.25,
-        "i-z": 0.5,
-        "z-y": 0.25,
-    }
-    redshift_middle = result["colours"][1]
-    assert redshift_middle == pytest.approx(
-        {
-            "z_lo": 0.1,
-            "u-g": 2.5,
-            "g-r": 2.0,
-            "r-i": 1.45,
-            "i-z": 0.5,
-            "z-y": 0.5,
-        }
-    )
-    assert result["colours"][2]["z_lo"] == 0.2
-    assert result["colours"][2]["u-g"] is None
-    assert [row["mag_lo"] for row in result["sizes"]] == [23.5, 24.0]
-    assert [row["median_a_hl"] for row in result["sizes"]] == pytest.approx([0.2, 0.5])
 
 
 def test_catalogue_summary_reports_gold_and_shear_check(catalogue_file: Path) -> None:
@@ -149,19 +117,7 @@ def test_catalogue_summary_reports_gold_and_shear_check(catalogue_file: Path) ->
     assert result["shear"] == pytest.approx(
         {"rows": 1, "density": 1 / 7200, "effective_density": 0.8 / 7200}
     )
-    gold = result["gold"]
-    assert gold["rows"] == 2
-    assert gold["redshift_distribution"] == [
-        {"z_lo": 0.0, "count": 1},
-        {"z_lo": 0.1, "count": 1},
-    ]
-    assert gold["medians"] == pytest.approx(
-        {"z_true": 0.12, "snr": 22.0, "resolution": 2.0, "shape_noise": 0.26}
-    )
-    assert set(gold["histograms"]) == {"snr", "resolution", "shape_noise"}
-    histogram = gold["histograms"]["shape_noise"]
-    assert histogram["edges"][-1] > 0.26
-    assert sum(histogram["counts"]) == 2
+    assert result["gold"] == {"rows": 2}
 
 
 def test_catalogue_summary_refuses_a_stored_gold_flag_of_other_cuts(
@@ -232,7 +188,7 @@ def test_catalogue_summary_allows_empty_catalogue(
     tmp_path: Path,
     catalogue_file: Path,
 ) -> None:
-    """An empty catalogue gives empty distributions and zero densities.
+    """An empty catalogue gives zero counts and densities.
 
     Arguments
     ---------
@@ -245,16 +201,10 @@ def test_catalogue_summary_allows_empty_catalogue(
     result = summarise_catalogue(empty, area_deg2=1, config=config)
     assert result["rows"] == 0
     assert result["totals"] == {"i_lt_24_1": 0, "i_lt_25_3": 0}
-    for key in ("number_counts", "redshift_distribution", "colours", "sizes"):
-        assert result[key] == []
     assert result["median_i_error"] is None
     assert result["density"] == 0.0
     assert result["shear"] == {"rows": 0, "density": 0.0, "effective_density": 0.0}
     assert result["gold"]["rows"] == 0
-    assert result["gold"]["redshift_distribution"] == []
-    assert result["gold"]["medians"] == dict.fromkeys(
-        ("z_true", "snr", "resolution", "shape_noise")
-    )
     with pytest.raises(ValueError, match="area"):
         summarise_catalogue(empty, area_deg2=0, config=config)
 
@@ -814,8 +764,6 @@ def test_main_writes_ten_pdfs_and_the_comparison_summary(
             "density": count / area_arcmin2,
             "effective_density": 0.8 * count / area_arcmin2,
         })
-        for row in catalogue["number_counts"]:
-            assert row["per_deg2"] == pytest.approx(row["count"] / area_deg2)
     for stage in result["comparison"].values():
         for data in stage["catalogues"].values():
             assert data["density"] == pytest.approx(data["rows"] / area_arcmin2)

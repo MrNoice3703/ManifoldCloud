@@ -35,7 +35,7 @@ The grid shape determines the arrangement of neighbours. Wrapping connects oppos
 
 ## A resolution test for Diffsky
 
-These are proposed comparisons. The numbers below are sample sizes divided by cell counts, before measuring occupancy. Uneven populations make the tails of the occupancy distribution especially important.
+These are proposed comparisons, written for the analysis code of 15 December 2026, which commit `ef3ff82` still holds. The present SOM has flat grids of rectangular cells and uses all 27 features, and the two errors of step 1 are not computed. The numbers below are sample sizes divided by cell counts, before measuring occupancy. Uneven populations make the tails of the occupancy distribution especially important.
 
 | Grid | Cells | Fit rows per cell at 50,000 | Calibrators per cell at 34,639 | At 277,112 | At 1,000,000 |
 |---|---:|---:|---:|---:|---:|

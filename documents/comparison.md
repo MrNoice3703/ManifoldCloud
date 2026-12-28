@@ -85,7 +85,3 @@ trial = run_trial(split, UMAPConfig(min_dist=0), fit=load_fit("umap.pkl"))
 ```
 
 New galaxies from any catalogue are placed with `fit.place(fit.scale(features))`, where `features` come from `build_features`. The scaling is that of the training galaxies. Open only files that you saved yourself, with the same package versions.
-
-## Older samples
-
-The [experiment notebook](../notebooks/analysis/experiments.ipynb) and its [guide](experiments.md) use the samples of December 2026, which were chosen before this split. Use them to explore a saved UMAP, and the trial command for any number that enters the comparison.

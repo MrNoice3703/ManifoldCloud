@@ -13,7 +13,7 @@ The word "reference" has three uses here. The reference catalogue is always Diff
 | `manifoldcloud.core` | Settings, logging, provenance | Complete |
 | `manifoldcloud.acquisition` | Retrieve Flagship 2 and Diffsky | Both patches acquired and verified |
 | `manifoldcloud.catalogue` | Harmonisation, Rubin Year 1 noise, gold-sample selection and validation | Mentor's reference version, run on the full two-patch catalogues. Students write their own conversion and check it against this version. |
-| `manifoldcloud.analysis` | Photometric features, calibration, map training and placement checks | Comparison on Diffsky under way. Flagship 2 is scored afterwards. |
+| `manifoldcloud.analysis` | Split of Diffsky, photometric features, fits, redshift predictions and their scores | Comparison on Diffsky under way. Flagship 2 is scored afterwards. |
 
 ## Install
 
@@ -86,9 +86,7 @@ The [comparison guide](documents/comparison.md) defines the split of Diffsky int
 python scripts/analysis/trial.py umap --dimensions 2 --min-dist 0.1
 ```
 
-The [groups notebook](notebooks/analysis/groups.ipynb) introduces the methods and the metrics step by step, with exercises. The [settings notebook](notebooks/analysis/settings.ipynb) follows it and asks which changes of a setting are real.
-
-Open the [interactive experiment notebook](notebooks/analysis/experiments.ipynb) to compare SOM training budgets, 2D and 3D embeddings, k-means resolution and direct neighbours on the same Diffsky galaxies. The [experiment guide](documents/experiments.md) explains the selection and diagnostics. The [SOM literature review](documents/som_literature.md) gives starting configurations.
+The [groups notebook](notebooks/analysis/groups.ipynb) introduces the methods and the metrics step by step, with exercises. The [settings notebook](notebooks/analysis/settings.ipynb) follows it and asks which changes of a setting are real. The [SOM literature review](documents/som_literature.md) lists the grid sizes and training budgets of published studies.
 
 ## Layout
 
@@ -102,17 +100,17 @@ manifoldcloud/        the Python package
 scripts/              command-line entry points
   acquisition/        fetch the raw data and check acquisition
   catalogue/          build and validate the combined catalogues
-  analysis/           run one trial of an algorithm, save a UMAP for the experiment notebook
+  analysis/           run one trial of an algorithm
   check_environment.py check the installed environment
 tests/                run offline with fabricated data
   core/               settings, logging, provenance, sampling, figure style and comparisons
   acquisition/        readers, fetch commands and status
   catalogue/          preparation, selection and validation
-  analysis/           calibration, sampling, map and placement checks
+  analysis/           split, features, fits, scores and trials
 notebooks/            tutorial notebooks, stored without outputs
   acquisition/        comparison of the two full raw catalogues
   catalogue/          harmonisation, noise, selection and validation
-  analysis/           groups of similar galaxies and settings, both with exercises, interactive Diffsky map and calibration experiments
+  analysis/           groups of similar galaxies and settings, both with exercises
 config/default.toml   catalogue names, columns, patches, sky boxes, cuts and seeds
 config/figures.toml   shared settings for figures
 documents/            guides and the decisions log

@@ -204,7 +204,7 @@ On 7 December 2026, the full build took 178 seconds. The build writes `flagship.
 | `flagship.hdf5` | 28,473,394 | 4,270,875 | 2,789,009,662 |
 | `diffsky.hdf5` | 19,917,820 | 4,334,772 | 2,092,583,152 |
 
-A combined file keeps its path when the settings change. Before reading it, validation and the catalogue notebooks call [`check_catalogue`](../manifoldcloud/catalogue/build.py). It compares the file's checksum and all embedded HDF5 attributes, including row counts and selection results, with the manifest. The recorded acquisition and conversion settings, noise model, patches, seeds, row order, gold and shear limits and area must agree with the current settings.
+A combined file keeps its path when the settings change. Before reading it, validation and the catalogue notebooks call [`check_catalogue`](../manifoldcloud/catalogue/build.py). It compares the file's checksum with the manifest. The recorded acquisition and conversion settings, noise model, patches, seeds, row order, gold and shear limits and area must agree with the current settings.
 
 The check also compares the recorded raw paths and checksums with the expected paths and raw manifests. Like the build, it checks the requested columns and acquisition limit against the stored Flagship 2 data SQL or the Diffsky shell records. Keep the raw manifests and Flagship 2 `query.sql` files in place. This check reads no raw Parquet rows. Use `--verify` for each catalogue to check its raw files, then rebuild any outdated combined file.
 

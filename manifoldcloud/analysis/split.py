@@ -109,9 +109,9 @@ def load_split(
         ]).astype(np.float64)
     
     end = len(chosen[0])
-    features, _ = build_features(photometry[:, :6], photometry[:, 6:])
+    features = build_features(photometry[:, :6], photometry[:, 6:])
     mean, std = fit_scaler(features[:end])
-    scaled = apply_scaler(features, mean, std).astype(np.float32)
+    scaled = apply_scaler(features, mean, std)
     return Split(
         training_id=ids[rows[:end]],
         training_x=scaled[:end],

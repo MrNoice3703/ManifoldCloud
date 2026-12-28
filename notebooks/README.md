@@ -2,7 +2,7 @@
 
 Short tutorial notebooks for anyone who has the `ManifoldConda` environment.
 
-Read the notebooks in the order shown. They use patches 14 and 13, which span right ascension 150° to 210° over 64.4578 deg². Have about 8 GB of free memory for the catalogue tutorials. Larger map experiments need a separate memory estimate.
+Read the notebooks in the order shown. They use patches 14 and 13, which span right ascension 150° to 210° over 64.4578 deg². Have about 8 GB of free memory for the catalogue tutorials.
 
 | Notebook | Inputs | What it shows and measures | Measured run time |
 |---|---|---|---:|
@@ -13,7 +13,6 @@ Read the notebooks in the order shown. They use patches 14 and 13, which span ri
 | [catalogue/validation.ipynb](catalogue/validation.ipynb) | Combined HDF5 catalogues | Measures the differences at each stage and gives the gold sample patch by patch. Compares the gold galaxies below the shear-noise limit with Rubin Year 1 and shows how the squared size-ratio limit and synthetic galaxies affect the gold samples. | 44 s |
 | [analysis/groups.ipynb](analysis/groups.ipynb) | Combined Diffsky HDF5 | Predicts redshifts from groups of similar galaxies, with k-means, a self-organising map and one UMAP. Holds three exercises and starts the trial sheet. | 178 s |
 | [analysis/settings.ipynb](analysis/settings.ipynb) | Combined Diffsky HDF5. Section 4 also reads a results table that the mentor sends | Compares UMAP without and with redshifts, separates real changes from luck and shows two predictions that look perfect in one number. Holds three exercises. | 238 s |
-| [analysis/experiments.ipynb](analysis/experiments.ipynb) | Saved laptop UMAPs or combined Diffsky HDF5 | Explore a 300,000-galaxy embedding, compare predictions on fixed validation galaxies and change resolution without refitting. [Experiment guide](../documents/experiments.md#laptop-umap) | About 7 s with two saved laptop maps. New fits run on demand. |
 
 ## The full catalogue files
 

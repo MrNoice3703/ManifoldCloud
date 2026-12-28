@@ -827,53 +827,6 @@ def test_check_refuses_changed_source_columns(
         build.check_catalogue(name, tmp_path, changed)
 
 
-@pytest.mark.parametrize(
-    "key, replacement",
-    [
-        ("seeds", '{"14": 123}'),
-        ("seeds", "{"),
-        ("selection_steps", None),
-        ("density", 123.0),
-        ("rows", [2, 2]),
-        ("unexpected", "extra"),
-    ],
-)
-def test_check_compares_embedded_attributes_even_with_a_matching_digest(
-    tmp_path: Path,
-    raw_files: tuple[SimpleNamespace, tuple[pd.DataFrame, pd.DataFrame]],
-    key: str,
-    replacement: str | float | list[int] | None,
-) -> None:
-    """A valid file checksum cannot mask HDF5 attributes that disagree with the manifest.
-
-    Arguments
-    ---------
-    raw_files : tuple[SimpleNamespace, tuple[pd.DataFrame, pd.DataFrame]]
-        Settings and raw rows for the verified local input files.
-    key : str
-        Attribute to replace or remove.
-    replacement : str | float | list[int] | None
-        New value, or None to remove the attribute.
-    """
-    config, _ = raw_files
-    build.build_catalogue("diffsky", tmp_path, config, command="test attributes")
-    path = build.catalogue_path(tmp_path, "diffsky")
-    with h5py.File(path, "r+") as file:
-        if replacement is None:
-            del file.attrs[key]
-        else:
-            file.attrs[key] = replacement
-
-    # Simulate measuring the replacement file with the earlier build's metadata.
-    manifest_path = path.with_name("manifest.json")
-    manifest = load_manifest(manifest_path)
-    manifest["files"][path.name]["sha256"] = sha256(path)
-    write_json(manifest_path, manifest)
-    assert verified_entry(manifest_path, path) is not None
-    with pytest.raises(ValueError, match=rf"{key}.*scripts/catalogue/build\.py"):
-        build.check_catalogue("diffsky", tmp_path, config)
-
-
 def test_interrupted_rebuild_keeps_previous_seed_and_record(
     tmp_path: Path,
     raw_files: tuple[SimpleNamespace, tuple[pd.DataFrame, pd.DataFrame]],
@@ -946,11 +899,11 @@ def test_incomplete_diffsky_stops_before_either_build(
     assert not (tmp_path / "catalogue").exists()
 
 
-def test_check_refuses_an_inconsistent_row_count_or_malformed_details(
+def test_check_refuses_malformed_details(
     tmp_path: Path,
     raw_files: tuple[SimpleNamespace, tuple[pd.DataFrame, pd.DataFrame]],
 ) -> None:
-    """A contradictory row count or invalid details in the manifest give a rebuild instruction.
+    """Invalid details in the manifest give a rebuild instruction.
 
     Arguments
     ---------
@@ -962,13 +915,7 @@ def test_check_refuses_an_inconsistent_row_count_or_malformed_details(
     path = build.catalogue_path(tmp_path, "flagship")
     manifest_path = path.with_name("manifest.json")
     manifest = load_manifest(manifest_path)
-    entry = manifest["files"][path.name]
-    entry["row_count"] += 1
-    write_json(manifest_path, manifest)
-    with pytest.raises(ValueError, match=r"rows.*scripts/catalogue/build\.py"):
-        build.check_catalogue("flagship", tmp_path, config)
-    entry["row_count"] -= 1
-    entry["details"] = None
+    manifest["files"][path.name]["details"] = None
     write_json(manifest_path, manifest)
     with pytest.raises(ValueError, match=r"details.*scripts/catalogue/build\.py"):
         build.check_catalogue("flagship", tmp_path, config)

@@ -15,7 +15,9 @@ from manifoldcloud.analysis.maps import (
     SOMConfig,
     TSNEConfig,
     UMAPConfig,
-    fit_map,
+    fit_som,
+    fit_tsne,
+    fit_umap,
 )
 from manifoldcloud.analysis.split import Split
 from manifoldcloud.core.provenance import atomic_path
@@ -62,7 +64,7 @@ class Fit:
         numpy.ndarray
             Features ready for place.
         """
-        return apply_scaler(features, self.mean, self.std).astype(np.float32)
+        return apply_scaler(features, self.mean, self.std)
     
     def place(self, scaled: NDArray[np.float32]) -> NDArray:
         """Put galaxies in the fitted algorithm without changing it.
@@ -105,20 +107,19 @@ def fit_algorithm(split: Split, config: Config) -> Fit:
     Only a UMAPConfig with a label_weight receives redshifts, and only those of the training galaxies.
     """
     start = time.perf_counter()
+    x = split.training_x
     if isinstance(config, KMeansConfig):
         model = KMeans(
             config.groups, n_init=1, max_iter=100, random_state=config.random_state
-        ).fit(split.training_x)
+        ).fit(x)
+    elif isinstance(config, SOMConfig):
+        model = fit_som(x, config)
+    elif isinstance(config, TSNEConfig):
+        model = fit_tsne(x, config)
     else:
-        method = {SOMConfig: "somoclu", UMAPConfig: "umap", TSNEConfig: "opentsne"}
-        supervised = isinstance(config, UMAPConfig) and config.label_weight is not None
-        model = fit_map(
-            method[type(config)], split.training_x, config=config,
-            redshifts=split.training_z if supervised else None,
-        )
+        model = fit_umap(x, config, split.training_z)
     seconds = time.perf_counter() - start
-    size = len(split.training_x)
-    return Fit(config, model, split.mean, split.std, size, seconds)
+    return Fit(config, model, split.mean, split.std, len(x), seconds)
 
 
 def save_fit(fit: Fit, path: str | Path) -> None:

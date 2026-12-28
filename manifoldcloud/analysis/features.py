@@ -22,7 +22,7 @@ FEATURE_NAMES = (
 def build_features(
     magnitudes: ArrayLike,
     errors: ArrayLike,
-) -> tuple[NDArray[np.float64], tuple[str, ...]]:
+) -> NDArray[np.float64]:
     """Join six magnitudes, six errors and all fifteen colours into one feature matrix.
 
     Arguments
@@ -34,8 +34,8 @@ def build_features(
 
     Returns
     -------
-    tuple[numpy.typing.NDArray[numpy.float64], tuple[str, ...]]
-        The feature matrix, shape (rows, 27), and the names of its columns, which are FEATURE_NAMES.
+    numpy.typing.NDArray[numpy.float64]
+        The feature matrix, shape (rows, 27), with the columns of FEATURE_NAMES.
 
     Raises
     ------
@@ -70,104 +70,42 @@ def build_features(
         features[:, column] = (
             magnitudes[:, BANDS.index(first)] - magnitudes[:, BANDS.index(second)]
         )
-    return features, FEATURE_NAMES
+    return features
 
 
-def fit_scaler(features: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Measure the mean and the standard deviation of every feature of the fit sample.
+def fit_scaler(
+    features: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Measure the mean and the standard deviation of every feature of the training galaxies.
 
     Arguments
     ---------
-    features : numpy.typing.ArrayLike
-        Features of the fit sample, shape (rows, columns).
+    features : numpy.ndarray
+        Features of the training galaxies, shape (rows, columns).
 
     Returns
     -------
-    tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]
-        The mean and the standard deviation of each column, each of shape (columns,).
-
-    Raises
-    ------
-    ValueError
-        The input is not a nonempty matrix, a column is constant, or the fitted statistics are non-finite or have a zero scale.
-
-    Notes
-    -----
-    The standard deviation divides by the number of rows, not by one less. Both statistics are summed in float64 whatever the type of the input. Fit once, on the Diffsky fit sample, and pass the same two arrays to apply_scaler for every other sample of either catalogue.
+    tuple[numpy.ndarray, numpy.ndarray]
+        The mean and the standard deviation of each column. The latter divides by the number of rows.
     """
-    features = np.asarray(features, dtype=np.float64)
-    if features.ndim != 2 or features.size == 0:
-        raise ValueError(
-            "The fit sample needs shape (rows, columns) with at least one row "
-            "and column, "
-            f"not {features.shape}."
-        )
-    # Even a constant column can have a tiny positive std if its mean rounds.
-    constant = features.min(axis=0) == features.max(axis=0)
-    with np.errstate(over="ignore", invalid="ignore"):
-        mean = features.mean(axis=0)
-        std = features.std(axis=0)
-    usable = ~constant & np.isfinite(mean) & np.isfinite(std) & (std > 0)
-    unusable = np.flatnonzero(~usable)
-    if unusable.size:
-        raise ValueError(
-            "Constant values, zero scale or non-finite statistics in columns "
-            f"{unusable.tolist()} of the fit sample."
-        )
-    return mean, std
+    return features.mean(axis=0), features.std(axis=0)
 
 
 def apply_scaler(
-    features: ArrayLike,
-    mean: ArrayLike,
-    std: ArrayLike,
-) -> NDArray[np.float64]:
+    features: NDArray[np.float64], mean: NDArray[np.float64], std: NDArray[np.float64]
+) -> NDArray[np.float32]:
     """Subtract the fitted means and divide by the fitted standard deviations.
 
     Arguments
     ---------
-    features : numpy.typing.ArrayLike
+    features : numpy.ndarray
         Features of any sample, shape (rows, columns).
-    mean : numpy.typing.ArrayLike
-        Mean of each column from fit_scaler, shape (columns,).
-    std : numpy.typing.ArrayLike
-        Standard deviation of each column from fit_scaler, shape (columns,).
+    mean, std : numpy.ndarray
+        Constants of the training galaxies from fit_scaler.
 
     Returns
     -------
-    numpy.typing.NDArray[numpy.float64]
-        Scaled features with the shape of the input.
-
-    Raises
-    ------
-    ValueError
-        The feature matrix and constants have incompatible shapes, a scale is
-        non-positive, or a feature, constant or scaled result is non-finite.
-
-    Notes
-    -----
-    Nothing is measured on the sample given here, so a sample other than the fit sample keeps its own offsets and spreads after scaling. The result is float64 and can be stored as float32 afterwards.
+    numpy.ndarray
+        Scaled features as float32, the type that every algorithm receives. Another sample keeps its own offsets and spreads.
     """
-    features = np.asarray(features, dtype=np.float64)
-    mean = np.asarray(mean, dtype=np.float64)
-    std = np.asarray(std, dtype=np.float64)
-    if (
-        features.ndim != 2
-        or mean.shape != features.shape[1:]
-        or std.shape != mean.shape
-    ):
-        raise ValueError(
-            f"Features of shape {features.shape} need a mean and a standard "
-            f"deviation for each column, not shapes {mean.shape} and {std.shape}."
-        )
-    if not np.isfinite(features).all():
-        raise ValueError("The features must be finite.")
-    if not np.isfinite(mean).all():
-        raise ValueError("The fitted means must be finite.")
-    if not (np.isfinite(std).all() and (std > 0).all()):
-        raise ValueError("The fitted standard deviations must be finite and positive.")
-    with np.errstate(over="ignore"):
-        scaled = (features - mean) / std
-    if not np.isfinite(scaled).all():
-        raise ValueError("The scaled features must be finite.")
-    return scaled
+    return ((features - mean) / std).astype(np.float32)
